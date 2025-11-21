@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Pelaporan Siswa Terlambat | SICAP</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font import for better look */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Light gray background */
+        }
+        .report-card {
+            transition: all 0.3s ease-in-out;
+        }
+        .report-card:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased">
+
+    <!-- Header -->
+    <header class="bg-blue-600 text-white shadow-lg">
+        <div class="container mx-auto p-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold">SICAP - Sistem Pelaporan Kedisiplinan</h1>
+            <div id="auth-info" class="text-sm">
+                <p>Status Autentikasi: <span id="auth-status" class="font-semibold text-yellow-300">Memuat...</span></p>
+                <p>ID Pengguna: <span id="user-id" class="font-mono text-xs"></span></p>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Kolom Pelaporan (Form) -->
+            <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg h-fit">
+                <h2 class="text-xl font-semibold mb-4 text-gray-800 border-b pb-2">Laporkan Siswa Terlambat</h2>
+                
+                <form id="report-form" class="space-y-4">
+                    
+                    <div>
+                        <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Nama Siswa</label>
+                        <input type="text" id="name" required placeholder="Contoh: Rina Sari"
+                               class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+
+                    <div>
+                        <label for="grade" class="block text-sm font-medium text-gray-700 mb-1">Kelas/Tingkat</label>
+                        <select id="grade" required
+                                class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 appearance-none">
+                            <option value="" disabled selected>Pilih Kelas</option>
+                            <option value="X-A">X A</option>
+                            <option value="X-B">X B</option>
+                            <option value="XI-IPA">XI IPA</option>
+                            <option value="XI-IPS">XI IPS</option>
+                            <option value="XII-IPA">XII IPA</option>
+                            <option value="XII-IPS">XII IPS</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="time" class="block text-sm font-medium text-gray-700 mb-1">Waktu Keterlambatan</label>
+                        <input type="time" id="time" required
+                               class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    
+                    <div>
+                        <label for="reason" class="block text-sm font-medium text-gray-700 mb-1">Alasan (Opsional)</label>
+                        <textarea id="reason" rows="3" placeholder="Contoh: Ban kempes di jalan..."
+                                  class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 resize-none"></textarea>
+                    </div>
+
+                    <button type="submit" id="submit-btn" 
+                            class="w-full py-3 px-4 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition duration-150 shadow-md">
+                        Kirim Laporan
+                    </button>
+                    
+                    <div id="message-box" class="hidden p-3 mt-4 text-sm rounded-lg" role="alert"></div>
+                </form>
+            </div>
+
+            <!-- Kolom Daftar Laporan -->
+            <div class="lg:col-span-2">
+                <h2 class="text-xl font-semibold mb-4 text-gray-800 border-b pb-2">Daftar Siswa Terlambat Hari Ini</h2>
+                
+                <div id="reports-list" class="space-y-4">
+                    <!-- Laporan akan dimuat di sini -->
+                    <p id="loading-message" class="text-center text-gray-500 p-8">Memuat data laporan...</p>
+                </div>
+                
+                <p id="no-reports-message" class="hidden text-center text-gray-500 p-8">Belum ada laporan keterlambatan hari ini.</p>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Modal for Custom Confirmation/Message -->
+    <div id="custom-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-sm">
+            <h3 id="modal-title" class="text-lg font-bold mb-3 text-red-600">Konfirmasi Hapus</h3>
+            <p id="modal-body" class="mb-4 text-gray-700">Apakah Anda yakin ingin menghapus laporan ini?</p>
+            <div class="flex justify-end space-x-3">
+                <button id="modal-cancel-btn" class="px-4 py-2 text-gray-600 rounded-lg hover:bg-gray-100 transition">Batal</button>
+                <button id="modal-confirm-btn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition">Hapus</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Firebase Configuration and Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, deleteDoc, onSnapshot, collection, query, serverTimestamp, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- Global Variables (Provided by Canvas Environment) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId = null;
+        let isAuthReady = false;
+
+        // Set Firebase Log Level to Debug for development/troubleshooting
+        setLogLevel('debug');
+
+        // --- DOM Elements ---
+        const reportForm = document.getElementById('report-form');
+        const reportsList = document.getElementById('reports-list');
+        const authStatusSpan = document.getElementById('auth-status');
+        const userIdSpan = document.getElementById('user-id');
+        const loadingMessage = document.getElementById('loading-message');
+        const noReportsMessage = document.getElementById('no-reports-message');
+        const messageBox = document.getElementById('message-box');
+        const submitBtn = document.getElementById('submit-btn');
+
+        // Modal Elements
+        const customModal = document.getElementById('custom-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+        const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+        const modalCancelBtn = document.getElementById('modal-cancel-btn');
+
+        // --- Utility Functions ---
+
+        /**
+         * Tampilkan pesan notifikasi ke pengguna (pengganti alert()).
+         * @param {string} message Pesan yang akan ditampilkan.
+         * @param {string} type Tipe pesan ('success', 'error', 'info').
+         */
+        function showMessage(message, type) {
+            messageBox.textContent = message;
+            messageBox.className = 'p-3 mt-4 text-sm rounded-lg transition duration-300';
+            messageBox.classList.remove('hidden');
+
+            switch (type) {
+                case 'success':
+                    messageBox.classList.add('bg-green-100', 'text-green-800');
+                    break;
+                case 'error':
+                    messageBox.classList.add('bg-red-100', 'text-red-800');
+                    break;
+                case 'info':
+                    messageBox.classList.add('bg-blue-100', 'text-blue-800');
+                    break;
+                default:
+                    messageBox.classList.add('bg-gray-100', 'text-gray-800');
+            }
+
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 5000);
+        }
+
+        /**
+         * Konfigurasi path koleksi Firestore untuk data pribadi pengguna.
+         * @returns {string} Path koleksi Firestore.
+         */
+        function getCollectionPath() {
+            // Path: /artifacts/{appId}/users/{userId}/late_reports
+            return `artifacts/${appId}/users/${userId}/late_reports`;
+        }
+
+        // --- Firebase & Auth Setup ---
+
+        /**
+         * Inisialisasi Firebase dan autentikasi.
+         */
+        async function initializeFirebase() {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Autentikasi: Gunakan token kustom jika ada, jika tidak, gunakan anonim.
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        userIdSpan.textContent = userId;
+                        authStatusSpan.textContent = 'Terautentikasi';
+                        authStatusSpan.classList.remove('text-yellow-300');
+                        authStatusSpan.classList.add('text-green-300');
+                        isAuthReady = true;
+                        console.log("Authentication successful. User ID:", userId);
+                        loadReports(); // Mulai memuat data setelah autentikasi
+                    } else {
+                        userId = crypto.randomUUID(); // Fallback ID for display
+                        userIdSpan.textContent = userId;
+                        authStatusSpan.textContent = 'Gagal/Anonim';
+                        authStatusSpan.classList.remove('text-yellow-300');
+                        authStatusSpan.classList.add('text-red-300');
+                        isAuthReady = true;
+                        console.error("Authentication failed or user logged out.");
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+                showMessage(`Error inisialisasi Firebase: ${error.message}`, 'error');
+            }
+        }
+        
+        // --- CRUD Operations ---
+
+        /**
+         * Menyimpan laporan keterlambatan siswa ke Firestore.
+         * @param {Event} e Event submit form.
+         */
+        async function reportLateStudent(e) {
+            e.preventDefault();
+            
+            if (!isAuthReady || !userId) {
+                showMessage("Sistem belum siap. Tunggu proses autentikasi selesai.", 'info');
+                return;
+            }
+
+            const name = document.getElementById('name').value.trim();
+            const grade = document.getElementById('grade').value;
+            const time = document.getElementById('time').value;
+            const reason = document.getElementById('reason').value.trim();
+            
+            if (!name || !grade || !time) {
+                showMessage("Nama, Kelas, dan Waktu wajib diisi.", 'error');
+                return;
+            }
+
+            submitBtn.textContent = 'Menyimpan...';
+            submitBtn.disabled = true;
+
+            const reportData = {
+                name: name,
+                grade: grade,
+                time: time,
+                reason: reason || 'Tidak ada alasan dicatat',
+                reporterId: userId,
+                timestamp: serverTimestamp(),
+                dateKey: new Date().toISOString().split('T')[0] // Key for filtering/sorting by day
+            };
+
+            try {
+                const colRef = collection(db, getCollectionPath());
+                await addDoc(colRef, reportData);
+                showMessage("Laporan berhasil dikirim!", 'success');
+                reportForm.reset();
+            } catch (error) {
+                console.error("Error adding document:", error);
+                showMessage(`Gagal mengirim laporan: ${error.message}`, 'error');
+            } finally {
+                submitBtn.textContent = 'Kirim Laporan';
+                submitBtn.disabled = false;
+            }
+        }
+
+        /**
+         * Menghapus laporan keterlambatan dari Firestore.
+         * @param {string} docId ID Dokumen Firestore.
+         */
+        async function deleteReport(docId) {
+            if (!isAuthReady || !userId) return;
+
+            // Tampilkan modal konfirmasi kustom
+            modalTitle.textContent = "Konfirmasi Hapus";
+            modalBody.textContent = "Apakah Anda yakin ingin menghapus laporan ini? Tindakan ini tidak dapat dibatalkan.";
+            customModal.classList.remove('hidden');
+            customModal.classList.add('flex');
+            
+            // Atur handler untuk tombol konfirmasi
+            modalConfirmBtn.onclick = async () => {
+                customModal.classList.remove('flex');
+                customModal.classList.add('hidden');
+                
+                try {
+                    const docRef = doc(db, getCollectionPath(), docId);
+                    await deleteDoc(docRef);
+                    showMessage("Laporan berhasil dihapus.", 'info');
+                } catch (error) {
+                    console.error("Error deleting document:", error);
+                    showMessage(`Gagal menghapus laporan: ${error.message}`, 'error');
+                }
+            };
+            
+            // Atur handler untuk tombol batal
+            modalCancelBtn.onclick = () => {
+                customModal.classList.remove('flex');
+                customModal.classList.add('hidden');
+            };
+        }
+
+        /**
+         * Mendengarkan laporan real-time dari Firestore.
+         */
+        function loadReports() {
+            if (!isAuthReady || !userId) return;
+
+            const today = new Date().toISOString().split('T')[0];
+            const colRef = collection(db, getCollectionPath());
+            
+            // Ambil semua laporan yang dibuat hari ini.
+            // PENTING: Karena tidak menggunakan orderBy, filter data di sisi klien.
+            const q = query(colRef);
+
+            // Real-time listener
+            onSnapshot(q, (snapshot) => {
+                const reports = [];
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    // Filter laporan untuk hari ini dan tambahkan ID dokumen
+                    if (data.dateKey === today) {
+                        reports.push({ id: doc.id, ...data });
+                    }
+                });
+
+                // Sortir berdasarkan waktu keterlambatan (time string)
+                reports.sort((a, b) => (a.time > b.time) ? 1 : -1);
+
+                renderReports(reports);
+            }, (error) => {
+                console.error("Error fetching documents:", error);
+                showMessage("Gagal memuat daftar laporan.", 'error');
+                reportsList.innerHTML = '<p class="text-center text-red-500 p-8">Gagal memuat data. Silakan coba lagi.</p>';
+            });
+        }
+        
+        /**
+         * Merender daftar laporan di UI.
+         * @param {Array<Object>} reports Data laporan yang akan ditampilkan.
+         */
+        function renderReports(reports) {
+            loadingMessage.classList.add('hidden');
+            reportsList.innerHTML = '';
+
+            if (reports.length === 0) {
+                noReportsMessage.classList.remove('hidden');
+                return;
+            }
+            noReportsMessage.classList.add('hidden');
+
+            reports.forEach(report => {
+                const reportElement = document.createElement('div');
+                reportElement.className = 'report-card bg-white p-4 rounded-lg shadow-md border-l-4 border-red-500 flex justify-between items-start';
+                reportElement.innerHTML = `
+                    <div>
+                        <p class="text-lg font-bold text-gray-900">${report.name}</p>
+                        <p class="text-sm font-medium text-blue-600 mb-1">Kelas: ${report.grade}</p>
+                        <p class="text-sm text-gray-500">Waktu Keterlambatan: <span class="font-semibold text-red-600">${report.time}</span></p>
+                        <p class="text-xs text-gray-400 mt-2">Alasan: ${report.reason}</p>
+                    </div>
+                    <button class="delete-btn text-red-500 hover:text-red-700 p-2 rounded-full transition" data-id="${report.id}" title="Hapus Laporan">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 10-2 0v6a1 1 0 102 0V8z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                `;
+                reportsList.appendChild(reportElement);
+            });
+
+            // Tambahkan event listener untuk tombol hapus
+            document.querySelectorAll('.delete-btn').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const docId = e.currentTarget.getAttribute('data-id');
+                    deleteReport(docId);
+                });
+            });
+        }
+
+        // --- Event Listeners and Initialization ---
+        
+        // Panggil inisialisasi setelah DOM dimuat
+        initializeFirebase();
+
+        // Tambahkan event listener untuk submit form
+        reportForm.addEventListener('submit', reportLateStudent);
+
+    </script>
+</body>
+</html>
